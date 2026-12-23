@@ -55,10 +55,9 @@ People can register themselves by emailing `JOIN`, or you can do it:
     python -m logistica player add MORGAN --email m@example.org --near PRAGUE
     python -m logistica player add MORGAN --disk morgan.d64
 
-The first emails the codebook and first satchel. The second needs no email at all:
-it makes a game disk with the first satchel already on it, and prints the codebook
-for you to hand over. `player list`, `show`, `codebook`, `rekey`, `email` and
-`remove` do the rest. Run `python -m logistica --help` for all of them.
+The first emails his first disk, with the game on it. The second makes the same
+disk for you to hand over. `player list`, `show`, `codebook`, `rekey`, `email`,
+`disk` and `remove` do the rest: `python -m logistica --help`.
 
 `remove` ends that warlord's game for good. `rekey` is for a codebook that got out;
 typing the new one into the C64 keeps the campaign.
@@ -78,39 +77,60 @@ lies. Players already seated do not move. The spacing is `PLAYTEST_APART` in
 
 ## Payloads
 
-Every turn packs one payload for each player: everything that reached him that
-day, coded so only his machine can read it. It is emailed if he has an address.
-Give `turn` a folder and it writes each one there as well:
+A payload is a disk. Every turn packs one for each player, coded so only his
+machine can read it, and emails it if he has an address. The first has the game on
+it; later ones hold only his reports. Give `turn` a folder to get a copy of each:
 
     python -m logistica turn --payloads /srv/logistica/payloads
 
-    /srv/logistica/payloads/turn-00078/0001-MORGAN.txt
+    /srv/logistica/payloads/turn-00078/report-morgan.d64
 
-That file is the C64's `INBOX`, letter for letter. Every payload is also kept in
-the database, so nothing is ever lost:
+What went on every disk is kept in the database, so a lost one can be made again:
 
-    python -m logistica player payload MORGAN                    # the last one
-    python -m logistica player payload MORGAN --since 90 --send  # mail them again
-    python -m logistica player payload MORGAN --all --disk new.d64
+    python -m logistica player disk MORGAN --send              # the latest, by email
+    python -m logistica player disk MORGAN --all --out new.d64 # a whole new first disk
 
-The last line is how you rescue somebody whose disk died: a fresh game disk, his
-old codebook, and the whole war so far.
+The second is the rescue for somebody whose own disk died: the game, his codebook
+and every report so far. Until a player next sends orders, each report disk also
+repeats the ones before it, up to eight, in case one went astray.
 
 A player who sends no orders for 90 turns is no longer sent anything until he does.
 
+## Turns by hand
+
+No cron and no email: one folder of disks.
+
+    order-morgan.d64     the player's own disk, orders sealed
+    report-morgan.d64    what he gets back
+
+    python -m logistica player add MORGAN --near PRAGUE
+    python -m logistica manual reports game/     # everyone's first disk
+    python -m logistica manual check game/       # what has come in; does nothing
+    python -m logistica manual run game/         # one turn
+
+`run` takes the orders off the disks, passes a day in the database and writes
+everybody a new report disk. If a disk cannot be read it stops and does nothing;
+`--force` goes on without it. Used order disks move to `game/done/turn-00079/` with a
+copy of the reports. The seal on the orders says whose they are, so any name that
+starts with `order` will do.
+
+Manual turns and cron can be mixed on one world, but manual turns email nothing.
+
 ## Playing
 
-Put `build/logistica.d64` in drive 8, `LOAD"LOGISTICA",8` and `RUN` it.
-To get a codebook, email the server:
+Email the server:
 
     JOIN MORGAN NEAR PRAGUE
 
-Moving mail between the C64 and email is up to you, in rising order of comfort:
+Back comes a `.d64` disk. Put it in drive 8 of a Commodore 64 or an emulator,
+`LOAD"*",8` and `RUN`. It already knows your codebook and has your first reports.
+Play from that disk: your campaign is saved on it.
 
-1. Type it. Every line has two check letters.
-2. `tools/postman.py DISK outbox` and `inbox` copy it to and from a disk image or
-   an emulator's drive folder, to paste into any mail program.
-3. `tools/postman.py DISK sync` sends and fetches it by itself.
+To send orders, seal them with `S` and email that disk to the server. Reports come
+back on another disk; press `F` in the game and put it in when asked, then put your
+own back. With an emulator, detach a disk before you email it, so it is all written.
+
+`tools/d64.py` lists, reads and changes what is on a disk image.
 
 ## Building
 

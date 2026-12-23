@@ -82,8 +82,8 @@ One slip can lay a road:
     DROP 100
     RETURN
 
-When you are done, `S` seals the slips, writes `OUTBOX` and shows you the code.
-Email it to the server.
+When you are done, `S` seals the slips and writes them on your disk as `OUTBOX`.
+Email the disk to the server.
 
 ## Letters
 
@@ -166,6 +166,9 @@ go on writing to the old place until somebody tells them. `TELL ALL` does it.
 If a messenger cannot find you, his satchel waits where he gave up.
 
 ## Reports
+
+Your reports arrive on a disk of their own. Press `F`, put it in when you are
+asked, then put your own disk back. Your campaign lives on your own disk.
 
 Everything a party saw, leg by leg, arrives together when they get home. Big
 parties spare a runner for news that will not wait. What you read is as old as

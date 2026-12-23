@@ -8,18 +8,26 @@
   mail                  read the post, answer JOINs, send what is waiting
   turn [--days N] [--payloads DIR]
                         one turn: read the post, pass a day, pack and send every
-                        player's payload. Cron sets the pace. DIR gets a copy of
-                        each as a file (or set LOGISTICA_PAYLOADS)
+                        player's disk. Cron sets the pace. DIR gets a copy of
+                        each (or set LOGISTICA_PAYLOADS)
+
+  manual check DIR      read every order-PLAYER.d64 in DIR; do nothing
+  manual run DIR [--days N] [--force]
+                        one turn by hand: carry out those orders, then write
+                        report-PLAYER.d64 for everyone. No mail is read or sent.
+                        Stops if a disk cannot be read, unless --force
+  manual reports DIR    write the report disks again; no time passes
 
   player add NAME [--email ADDR] [--near TOWN] [--disk NEW.d64]
-                        register somebody, and print his codebook
+                        register somebody. His first disk has the game on it
   player list
   player show WHO       WHO is a number or a name
   player codebook WHO   print his codebook again
   player rekey WHO      new codebook; the old one stops working
   player email WHO ADDR
-  player payload WHO [--since DAY | --all] [--out FILE | --disk OLD.d64 | --send]
-                        his last payload again, or everything from DAY on
+  player disk WHO [--all] --out FILE.d64 | --send
+                        his latest disk again. --all: a new first disk, with the
+                        game, his codebook and every report so far
   player remove WHO --yes
 
   status                what the umpire can see
@@ -27,7 +35,7 @@
 """
 import argparse
 import os
-from . import mail, players
+from . import disks, mail, manual, players
 from .db import connect, create_world
 from .engine import World
 from .rules import QUIET_AFTER
@@ -58,6 +66,35 @@ def pass_days(db, n):
             mail.send_satchels(db, w, lord)
     db.commit()
     return w
+
+
+def by_hand(db, o):
+    if not os.path.isdir(o.dir):
+        raise SystemExit(f"there is no folder {o.dir}")
+    if o.act == "reports":
+        return print("report disks written", manual.write_reports(db, o.dir))
+    good, bad = manual.check(db, o.dir)
+    for path, w, seq, orders in good:
+        print(f"{path.name}: {w['name']}, " + (f"orders {seq}: {len(orders)} slips" if orders is not None else
+                                               f"nothing new (orders {seq} were done before)"))
+    for path, why in bad:
+        print(f"{path.name}: {why}")
+    heard = {w["id"] for _, w, _, orders in good if orders is not None}
+    quiet = [w["name"] for w in db.execute("SELECT id, name FROM warlord WHERE alive ORDER BY id").fetchall() if w["id"] not in heard]
+    if quiet:
+        print("no new orders from " + ", ".join(quiet))
+    db.commit()
+    if o.act == "check":
+        raise SystemExit(1 if bad else 0)
+    if bad and not o.force:
+        raise SystemExit("nothing was done. Sort out those disks, or use --force to go on without them")
+    if o.days < 1:
+        raise SystemExit("time only goes forward")
+    with db.transaction():
+        day, read = manual.run(db, o.dir, o.days)
+    db.commit()
+    print("it is day", day)
+    print("report disks written", manual.write_reports(db, o.dir, os.path.join(o.dir, "done", f"turn-{day:05d}"), read))
 
 
 def set_playtest(db, town):
@@ -92,10 +129,10 @@ def player(db, o):
         print(f"{w['name']} is warlord {w['id']}, at {World(db).name(w['seat'])}")
         print("codebook", players.codebook(w))
         if o.disk:
-            players.to_disk([t for *_, t in players.payload(db, w)], o.disk, fresh=True)
-            print("game disk with his first satchel:", o.disk)
+            players.write(o.disk, disks.make(db, w, *disks.due(db, w)))
+            print("his first disk:", o.disk)
         if o.email:
-            print("his codebook and first satchel go out with the next mail or turn")
+            print("his first disk goes out with the next mail or turn")
         return
     w = players.get(db, o.who)
     if o.act == "show":
@@ -117,23 +154,16 @@ def player(db, o):
             raise players.No(f"this ends the game for {w['name']} (warlord {w['id']}) and cannot be undone. Add --yes")
         players.remove(db, w)
         print(f"{w['name']} is gone, and his towns are free")
-    elif o.act == "payload":
-        got = players.payload(db, w, 0 if o.all else o.since)
-        if not got:
-            raise players.No("nothing has been packed for him from then on")
-        texts = [t for *_, t in got]
+    elif o.act == "disk":
+        span = players.disk(db, w, o.all)
         if o.out:
-            players.write(o.out, "".join(texts).encode())
-        elif o.disk:
-            players.to_disk(texts, o.disk)
-        elif o.send:
-            if not w["email"]:
-                raise players.No(f"{w['name']} has no email")
-            for serial, day, t in got:
-                mail.post(db, w["email"], f"Satchel, day {day} (again)", t)
+            players.write(o.out, disks.make(db, w, *span))
+            print(o.out, "holds satchels", span[0], "to", span[1], "and the game" if span[2] else "")
+        elif not w["email"]:
+            raise players.No(f"{w['name']} has no email")
         else:
-            return print("".join(texts), end="")
-        print(f"{len(got)} satchels, days {got[0][1]} to {got[-1][1]}")
+            mail.post(db, w["email"], "Your disk", mail.FIRST_DISK if span[2] else mail.REPORTS.format(day=World(db).day), (w["id"], *span))
+            print("it goes out with the next mail or turn")
 
 
 def main():
@@ -145,6 +175,10 @@ def main():
     sub.add_parser("mail")
     a = sub.add_parser("turn"); a.add_argument("--days", type=int, default=1)
     a.add_argument("--payloads", metavar="DIR", default=os.environ.get("LOGISTICA_PAYLOADS"))
+    act = sub.add_parser("manual").add_subparsers(dest="act", required=True, metavar="ACTION")
+    for name in ("check", "run", "reports"):
+        a = act.add_parser(name); a.add_argument("dir")
+    a = act.choices["run"]; a.add_argument("--days", type=int, default=1); a.add_argument("--force", action="store_true")
     act = sub.add_parser("player").add_subparsers(dest="act", required=True, metavar="ACTION")
     a = act.add_parser("add"); a.add_argument("name"); a.add_argument("--email"); a.add_argument("--near"); a.add_argument("--disk")
     act.add_parser("list")
@@ -152,14 +186,13 @@ def main():
         act.add_parser(name).add_argument("who")
     a = act.add_parser("email"); a.add_argument("who"); a.add_argument("address")
     a = act.add_parser("remove"); a.add_argument("who"); a.add_argument("--yes", action="store_true")
-    a = act.add_parser("payload"); a.add_argument("who")
-    x = a.add_mutually_exclusive_group(); x.add_argument("--since", type=int, metavar="DAY"); x.add_argument("--all", action="store_true")
-    x = a.add_mutually_exclusive_group(); x.add_argument("--out"); x.add_argument("--disk"); x.add_argument("--send", action="store_true")
+    a = act.add_parser("disk"); a.add_argument("who"); a.add_argument("--all", action="store_true")
+    x = a.add_mutually_exclusive_group(required=True); x.add_argument("--out"); x.add_argument("--send", action="store_true")
     sub.add_parser("status")
     a = sub.add_parser("chronicle"); a.add_argument("n", type=int, nargs="?", default=30)
     o = ap.parse_args()
     db = connect()
-    if o.cmd in ("mail", "turn", "player"):
+    if o.cmd in ("mail", "turn", "player", "manual"):
         # cron jobs queue up behind each other: never two at once, whatever the
         # crontab says. Held until this process ends.
         db.execute("SELECT pg_advisory_lock(1946)")
@@ -184,6 +217,8 @@ def main():
             print("payloads written", players.write_turn(db, o.payloads, day))
         if waiting(db) or os.environ.get("LOGISTICA_OUT"):
             print("sent", mail.flush(db, need("LOGISTICA_OUT")))
+    elif o.cmd == "manual":
+        by_hand(db, o)
     elif o.cmd == "player":
         try:
             with db.transaction():

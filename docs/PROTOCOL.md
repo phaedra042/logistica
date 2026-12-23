@@ -7,6 +7,23 @@ prose of reports.
 
 All integers are little-endian.
 
+## Disks
+
+Everything travels on a 35-track `.d64` image, usually attached to an email.
+
+| disk | files |
+|---|---|
+| first, from the server | `LOGISTICA` (prg), `CODEBOOK`, `INBOX` |
+| reports, from the server | `INBOX` |
+| orders, to the server | the player's own disk; only `OUTBOX` is read |
+
+`CODEBOOK` is one line, as typed. `INBOX` and `OUTBOX` are one or more armoured
+messages. All three are SEQ files in PETSCII: capitals, digits and punctuation, a
+carriage return after each line. The server also reads shifted PETSCII and ASCII.
+Report disks repeat satchels the player may have missed, so skip any serial number
+already read. Every disk has a different ID, because a 1541 tells disks apart by
+nothing else. The server still accepts armoured text in the body of an email.
+
 ## Armour
 
     +++ LOGISTICA ULTIMA
@@ -31,7 +48,7 @@ text. The keystream for block i is the encryption of the tag with its first u16
 XORed with i. In a block, bytes 0-3 are Speck's y and 4-7 its x.
 
 The codebook is `warlord u16` + 14 secret bytes in base 32, plus two check
-characters as for line 0. It travels once, in plain email. This is a cipher for
+characters as for line 0. It travels on the first disk and in the letter with it. This is a cipher for
 a game: good enough that rivals cannot forge orders, not meant for real secrets.
 
 Order messages carry a sequence number and each one counts once, whoever

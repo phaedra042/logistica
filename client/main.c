@@ -55,7 +55,7 @@ typedef struct { u8 kind, num; u16 h, day, a, b; char name[15]; } Mark;
 static struct {
     char magic[4];
     u8 key[16];                 /* offset 4; first two bytes are the warlord number */
-    u16 serial;                 /* offset 20; tools/postman.py reads these two */
+    u16 serial;                 /* offset 20 */
     u16 seq;                    /* offset 22 */
     u16 day, ack, seat, pop, food10, scrap, arms, horses, guard;
     u8 walls, work[4], ships; u16 guns[NMAKE + 1], rounds[NMAKE + 1];
@@ -322,9 +322,27 @@ static u8 opened(const char *name)
     if (dos("")) { cbm_close(2); return 0; }
     return 1;
 }
+/* Report disks come and go; the campaign lives on the player's own. Do not
+ * write until that one is in the drive. */
+static u8 settled;                          /* is there a CAMPAIGN somewhere yet? */
+static u8 mine(void)
+{
+    static u8 b[22]; static int n;
+    for (;;) {
+        dos("I0");                          /* look again: it may be a different disk */
+        if (!settled) return 1;
+        if (opened("CAMPAIGN") || opened("CAMPAIGN.NEW")) {
+            n = cbm_read(2, b, 22); cbm_close(2);
+            if (n == 22 && b[4] == C.key[0] && b[5] == C.key[1]) return 1;
+        }
+        moan("Put your OWN disk in. RETURN, or N new");
+        if (key() == 'N') return 1;         /* carry on from this disk instead */
+    }
+}
 static u8 save(void)
 {
     static u8 e;
+    mine();
     say("Writing CAMPAIGN...");
     /* write the new one first, so a pulled plug never costs you the war */
     e = create("CAMPAIGN.NEW");
@@ -338,6 +356,7 @@ static u8 save(void)
     if (e) { moan(dosmsg); key(); return 0; }
     dos("S0:CAMPAIGN");
     dos("R0:CAMPAIGN=CAMPAIGN.NEW");
+    settled = 1;
     return 1;
 }
 static u8 load(void)
@@ -349,6 +368,7 @@ static u8 load(void)
     cbm_close(2);
     if (memcmp(C.magic, "LU3", 4)) { memset(&C, 0, sizeof C); return 0; }
     makekeys();
+    settled = 1;
     return 1;
 }
 
@@ -455,6 +475,7 @@ static void finish(void)
     static u8 r;
     inmsg = 0;
     r = satchel();
+    if (r == R_OLD) return;                 /* report disks repeat themselves, in case one went astray */
     if (r == R_OK || r == R_GAP) ++got;
     if (row > 22) { wipe(2, 24); row = 2; }
     at(1, row, "Satchel", INK); at(9, row, verdict[r], r == R_BAD || r == R_GAP ? RED : LGREEN);
@@ -475,11 +496,12 @@ static u8 feed(void)
     }
     return inmsg ? codeline() : 1;
 }
-static void fetch(void)
+static void takein(void)
 {
     static int n, i; static u8 buf[128], bad;
-    bar("Fetch a satchel"); row = 2; got = 0; inmsg = 0; ll = 0; bad = 0;
+    bar("Fetch reports"); row = 2; got = 0; inmsg = 0; ll = 0; bad = 0;
     say("Reading INBOX...");
+    dos("I0");
     if (!opened("INBOX")) { moan(dosmsg); key(); return; }
     while ((n = cbm_read(2, buf, 128)) > 0)
         for (i = 0; i < n; ++i) {
@@ -494,26 +516,12 @@ static void fetch(void)
     else say(got ? "Read your reports. Press a key." : "Nothing new. Press a key.");
     key();
 }
-static void typein(void)
+static void fetch(void)
 {
-    bar("Type in a satchel"); row = 2; got = 0;
-    at(1, 2, "Copy the code from the email, line by", INK);
-    at(1, 3, "line, leaving out the +++ lines. The", INK);
-    at(1, 4, "last two letters check each line. An", INK);
-    at(1, 5, "empty line ends it. Left arrow quits.", INK);
-    startmsg();
-    row = 7;
-    for (;;) {
-        if (row > 22) { wipe(7, 24); row = 7; }
-        if (!ask(1, row, 38)) return;
-        if (!line[0]) break;
-        strcpy(lb, line); ll = strlen(lb);
-        if (codeline()) { say(""); beep(40, 5); COL[row * 40 + 39] = LGREEN; SCR[row * 40 + 39] = 0x2A; ++row; }
-        else moan("That line does not check. Again.");
-    }
-    if (lineno) { ++row; finish(); if (got) save(); say("Press a key."); key(); }
+    bar("Fetch reports");
+    at(1, 2, "Put in the disk with your reports.", INK);
+    foot("Press a key, or Q"); if (key() != 'Q') takein();
 }
-
 /* ---- order slips ------------------------------------------------------------ */
 typedef struct { u8 v; u16 a, n; } Step;
 static struct {
@@ -916,7 +924,7 @@ static void orders(void)
             showslip(slipat(i)); flushword(); newline();
         }
         flushword(); ink = INK;
-        foot("N new  D drop one  S seal and send  Q");
+        foot("N new  D drop one  S seal them  Q");
         k = key();
         if (k == 'N') { i = C.nq; compose(); if (C.nq != i) dirty = 1; }
         else if (k == 'D' && C.nq) {
@@ -994,27 +1002,12 @@ static void emit(u8 lfn)
     while (nextline()) { lb[ll++] = 13; cbm_write(lfn, lb, ll); }
     cbm_write(lfn, ENDLINE, 8); cbm_write(lfn, &cr, 1);
 }
-static void showcode(void)
-{
-    static u8 more, k;
-    for (;;) {
-        rewind_(); more = 1;
-        while (more) {
-            bar("Your orders, sealed"); row = 2;
-            if (lineno == 1) at(1, row++, TOPLINE, HOT);
-            while (row < 22 && (more = nextline()) != 0) at(1, row++, lb, WHITE);
-            if (!more) at(1, row, ENDLINE, HOT);
-            foot("Email it. SPACE more  P print  Q done");
-            do k = key(); while (k != ' ' && k != 'P' && k != 'Q' && k != K_BACK);
-            if (k == 'P') { if (cbm_open(4, 4, 0, "")) moan("No printer."); else emit(4); cbm_close(4); POKE(0x90, 0); more = 0; }
-            if (k == 'Q' || k == K_BACK) return;
-        }
-    }
-}
 static void seal(void)
 {
     static u8 i, *p; static u16 u;
-    bar("Seal the satchel"); say("Coding...");
+    bar("Seal your orders");
+    mine();
+    say("Coding...");
     env[0] = 1; env[1] = C.key[0]; env[2] = C.key[1];
     wp = env + 11;
     p8(2); u = ++C.seq; p16(u); p8(C.nq);
@@ -1028,7 +1021,10 @@ static void seal(void)
     C.nq = 0; C.qlen = 0;
     save();
     beep(50, 10);
-    showcode();
+    at(1, 2, "Sealed. Your orders are on this disk", INK);
+    at(1, 3, "as OUTBOX.", INK);
+    at(1, 5, "Email the disk to the server.", HOT);
+    say("Press a key."); key();
 }
 
 /* ---- reports --------------------------------------------------------------------- */
@@ -1117,16 +1113,23 @@ static void names(void)
 }
 
 /* ---- the codebook --------------------------------------------------------------------- */
-static u8 codebook(void)
+static u8 codebook(u8 ondisk)               /* ondisk: a first disk brings its own */
 {
-    static u8 i, n, v, w2[30], nb, o, nk[16]; static u16 b;
+    static u8 i, n, v, w2[30], nb, o, nk[16]; static u16 b; static int got_;
+    if (ondisk) {
+        if (!opened("CODEBOOK")) return 0;
+        got_ = cbm_read(2, line, 35); cbm_close(2);
+        if (got_ < 34) return 0;
+        line[34] = 0;
+    }
     bar("Your codebook");
     at(1, 2, "Type in the seven groups of letters", INK);
     at(1, 3, "from your commission. To get one, email", INK);
     at(1, 4, "the server: JOIN and the name you want.", INK);
-    for (;;) {
+    for (;; ondisk = 0) {
         at(1, 7, ">", GREEN);
-        if (!ask(3, 7, 35)) return 0;
+        if (ondisk) at(3, 7, line, WHITE);
+        else if (!ask(3, 7, 35)) return 0;
         for (n = 0, i = 0; line[i] && n < 30; ++i) {
             if (line[i] == ' ' || line[i] == '-') continue;
             v = val(line[i]); if (v == 255) { n = 99; break; }
@@ -1141,7 +1144,7 @@ static u8 codebook(void)
     if (!C.magic[0] || nk[0] != C.key[0] || nk[1] != C.key[1]) {     /* somebody else's: a new war */
         if (C.magic[0] && !sure("This ends your old campaign. Sure? Y/N")) return 0;
         memset(&C, 0, sizeof C);
-        C.unread = 0xFFFF;
+        C.unread = 0xFFFF; settled = 0;
     }                                                               /* else a new book for the same command */
     memcpy(C.key, nk, 16);
     memcpy(C.magic, "LU3", 4);
@@ -1200,7 +1203,7 @@ static void table(void)
             else if (C.amb == 2) { outs("Crown: "); outn(C.amb_now); outs(" places of "); outn(C.amb_n); }
             else outs(C.amb == 3 ? "The long road is not yet walked." : "The throne is not yet yours.");
             flushword(); ink = INK;
-        } else at(1, 2, "No satchel yet. Fetch your first.", HOT);
+        } else at(1, 2, "No reports yet. Fetch your first.", HOT);
         for (out_ = 0, i = 0, m = C.mark; i < C.nmark; ++i, ++m) if (m->num) ++out_;
         at(1, 15, "O  ORDERS", WHITE);
         if (C.nq) { num(17, 15, C.nq, HOT); at(20, 15, "waiting to be sealed", INK); }
@@ -1208,12 +1211,11 @@ static void table(void)
         at(1, 16, "R  REPORTS", WHITE); if (C.unread != 0xFFFF && C.unread < C.jlen) at(17, 16, "unread", HOT);
         at(1, 17, "A  AMBITION", WHITE);
         at(1, 19, "N  names you know, and the road", INK); if (out_) { num(34, 19, out_, INK); at(37, 19, "out", INK); }
-        at(1, 20, "F  fetch a satchel from disk", INK);
-        at(1, 21, "T  type a satchel in", INK);
-        at(1, 22, "C  change codebook", DIM);
+        at(1, 20, "F  fetch reports from a disk", INK);
+        at(1, 21, "C  change codebook", DIM);
         k = key();
         if (k == 'O') orders(); else if (k == 'R') reports(); else if (k == 'A') ambition();
-        else if (k == 'N') names(); else if (k == 'F') fetch(); else if (k == 'T') typein(); else if (k == 'C') codebook();
+        else if (k == 'N') names(); else if (k == 'F') fetch(); else if (k == 'C') codebook(0);
     }
 }
 
@@ -1227,7 +1229,10 @@ int main(void)
     cbm_open(15, dev, 15, "");
     for (p = phrases, i = 0; i < NPHRASE; ++i) { phr[i] = p - phrases; while (*p != 1) ++p; ++p; }
     title();
-    if (!load()) while (!codebook()) {}
+    if (!load()) {
+        if (codebook(1)) takein();
+        else while (!codebook(0)) {}
+    }
     table();
     return 0;
 }

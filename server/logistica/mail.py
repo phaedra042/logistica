@@ -17,11 +17,11 @@ import smtplib
 import ssl
 from email.message import EmailMessage
 from urllib.parse import unquote, urlparse
-from . import cipher, wire as W
+from . import cipher, disks, wire as W
 from .engine import World
 
 FROM = os.environ.get("LOGISTICA_FROM", "logistica@localhost")
-MAX_MAIL = 200_000
+MAX_MAIL = 1_000_000            # a disk is 240 KB once email has encoded it
 
 
 def fetch(url):
@@ -74,24 +74,39 @@ def deliver(url, messages):
             yield i
 
 
-def post(db, to, subject, body):
-    db.execute("INSERT INTO outbox (to_addr, subject, body) VALUES (%s,%s,%s)", (to, subject, body))
+def post(db, to, subject, body, disk=None):
+    """disk: (warlord, first, last, starter), as disks.make wants them. It is
+    made when the letter goes, not kept."""
+    db.execute("INSERT INTO outbox (to_addr, subject, body, disk) VALUES (%s,%s,%s,%s)", (to, subject, body, json.dumps(disk) if disk else None))
+
+
+def attachment(db, disk):
+    """(file name, bytes)"""
+    wid, first, last, starter = disk
+    w = db.execute("SELECT * FROM warlord WHERE id=%s", (wid,)).fetchone()
+    name = re.sub(r"[^a-z0-9]+", "-", w["name"].lower()).strip("-")
+    return f"{'logistica' if starter else 'report'}-{name}.d64", disks.make(db, w, first, last, starter)
 
 
 def flush(db, url):
     rows = db.execute("SELECT * FROM outbox WHERE sent IS NULL ORDER BY id").fetchall()
-    msgs = []
+    for i in deliver(url, letters(db, rows)):
+        db.execute("UPDATE outbox SET sent=now() WHERE id=%s", (rows[i]["id"],))
+        db.commit()
+    return len(rows)
+
+
+def letters(db, rows):
     for r in rows:
         m = EmailMessage(policy=email.policy.SMTP)
         m["From"], m["To"], m["Subject"] = f"Logistica Ultima <{FROM}>", r["to_addr"], r["subject"]
         m["Date"], m["Message-ID"] = email.utils.localtime(), email.utils.make_msgid(domain=FROM.split("@")[-1])
         m["Auto-Submitted"] = "auto-generated"
         m.set_content(r["body"])
-        msgs.append(m)
-    for i in deliver(url, msgs):
-        db.execute("UPDATE outbox SET sent=now() WHERE id=%s", (rows[i]["id"],))
-        db.commit()
-    return len(rows)
+        if r["disk"]:
+            name, data = attachment(db, r["disk"])
+            m.add_attachment(data, maintype="application", subtype="octet-stream", filename=name)
+        yield m
 
 
 def body_text(msg):
@@ -123,23 +138,38 @@ def _handle(db, msg):
             addr.lower().startswith(("mailer-daemon", "postmaster")):
         return "ignored: written by a machine"           # and so no mail loops
     text = body_text(msg)
-    # attachments count too: the OUTBOX file straight off the disk
     for a in msg.iter_attachments():
+        data = a.get_payload(decode=True) or b""
+        if disks.looks_like(a.get_filename(), data):
+            return _disk(db, addr, data)
         if a.get_content_maintype() == "text" or a.get_content_type() == "application/octet-stream":
-            text += "\n" + a.get_payload(decode=True).decode("latin-1")
+            text += "\n" + disks.from_petscii(data)            # the bare OUTBOX file will do
     if "+++" in text and "LOGISTICA" in text.upper():
         return _coded(db, addr, text)
     return _join(db, addr, str(msg.get("Subject", "")) + "\n" + text)
 
 
-def _coded(db, addr, text):
-    known = db.execute("SELECT 1 FROM warlord WHERE lower(email)=lower(%s)", (addr,)).fetchone()
+def _complain(db, addr, why, then="Nothing in it was carried out."):
+    if db.execute("SELECT 1 FROM warlord WHERE lower(email)=lower(%s)", (addr,)).fetchone():
+        # never write back to strangers about rubbish
+        post(db, addr, "Your orders were not read", f"The clerk could not use what you sent: {why}.\n{then}\n")
+    return f"refused: {why}"
 
+
+def _disk(db, addr, data):
+    try:
+        out = _coded(db, addr, disks.outbox(data))
+    except cipher.Garbled as e:
+        return _complain(db, addr, str(e))
+    if out.endswith("(already had it)"):
+        _complain(db, addr, "those orders had already reached us",
+                  "They were not done twice. Write new ones and press S to seal them before you send the disk.")
+    return out
+
+
+def _coded(db, addr, text):
     def complain(why):
-        if known:           # never write back to strangers about rubbish
-            post(db, addr, "Your message is unreadable", f"The clerk cannot read your message: {why}.\n"
-                 "Nothing in it was carried out. Seal it again and resend.\n")
-        return f"refused: {why}"
+        return _complain(db, addr, why)
     try:
         envs = cipher.dearmour(text)
     except cipher.Garbled as e:
@@ -173,7 +203,6 @@ def _join(db, addr, text):
         return "refused: already a warlord"               # silently; the codebook went to them once
     world = World(db)
     w = world.enrol(m[1], addr, m[2])
-    commission(db, world, w)
     send_satchels(db, world, w)
     return f"joined: {w['name']} is warlord {w['id']}"
 
@@ -182,33 +211,51 @@ COMMISSION = """{name},
 
 {seat} is yours. You are warlord {wid}.
 
-Your codebook. Type it into your Commodore 64 once, when the machine asks:
+{disk}Your codebook, in case you ever need it, is
 
     {book}
 
-Keep it secret. Anyone who has it can give orders in your name.
+Keep it and your disks secret. Anyone who has them can give orders in your name.
 
-Your first satchel follows in a separate message. Orders and reports travel
-as coded text in ordinary email.{wait}
+To send orders, write them, press S to seal them, and email us your disk. Your
+reports come back on a disk of their own.{wait}
 """
-WAIT = """ Until your first coded order arrives here,
-you will hear nothing more from us.
+FIRST_DISK = """The attached disk has the game on it, your codebook and your first reports. Put
+it in drive 8 of a Commodore 64, or an emulator, and type
 
-If you did not ask for this, ignore it."""
+    LOAD"*",8
+    RUN
+
+This disk is yours. Play from it, and your campaign is saved on it.
+
+"""
+WAIT = """
+
+Until your first orders arrive here you will hear nothing more from us. If you
+did not ask for this, ignore it."""
+REPORTS = """Day {day}. Your reports are on the attached disk.
+
+Run the game from your own disk, press F, and put this one in when it asks.
+"""
 
 
 def commission(db, world, w):
-    """Send a warlord his codebook."""
+    """Welcome a warlord with his first disk; or, later, just a new codebook."""
+    span = disks.due(db, w)
+    first = bool(span and span[2])
     post(db, w["email"], "Your commission", COMMISSION.format(
+        disk=FIRST_DISK if first else "",
         name=w["name"], seat=world.name(w["seat"]), wid=w["id"], book=cipher.codebook(w["id"], bytes(w["key"])),
-        wait="" if w["confirmed"] else WAIT))
+        wait="" if w["confirmed"] else WAIT), (w["id"], *span) if first else None)
 
 
 def send_satchels(db, world, w):
-    """Pack this turn's payload, and post it if he has an address."""
-    body = world.satchels(w)
+    """Pack this turn's payload, and post him a disk of it if he has an address."""
+    world.satchels(w)
     if not w["email"]:
         return
-    for i, s in enumerate(body):
-        n = f" ({i + 1} of {len(body)})" if len(body) > 1 else ""
-        post(db, w["email"], f"Satchel, day {world.day}{n}", s)
+    first, last, starter = disks.due(db, w)
+    if starter:
+        commission(db, world, w)
+    else:
+        post(db, w["email"], f"Reports, day {world.day}", REPORTS.format(day=world.day), (w["id"], first, last, False))

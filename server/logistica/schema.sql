@@ -112,7 +112,9 @@ CREATE TABLE orders (
 CREATE TABLE inbox (message_id text PRIMARY KEY, received timestamptz NOT NULL DEFAULT now(), outcome text);
 CREATE TABLE outbox (
   id int PRIMARY KEY GENERATED ALWAYS AS IDENTITY, to_addr text NOT NULL, subject text NOT NULL,
-  body text NOT NULL, created timestamptz NOT NULL DEFAULT now(), sent timestamptz);
+  body text NOT NULL,
+  disk jsonb,                            -- {warlord, first, last, starter}: the .d64 to make and attach when it goes
+  created timestamptz NOT NULL DEFAULT now(), sent timestamptz);
 
 CREATE TABLE chronicle (                 -- the umpire's eyes only
   id int PRIMARY KEY GENERATED ALWAYS AS IDENTITY, day int NOT NULL, warlord int, text text NOT NULL);

@@ -2,13 +2,9 @@
 import os
 import re
 import secrets
-import sys
 from pathlib import Path
-from . import cipher, mail
+from . import cipher, disks, mail
 from .engine import World
-
-ROOT = Path(__file__).resolve().parents[2]
-DISK_ROOM = 50 * 254            # as much INBOX as a disk will take beside a campaign
 
 
 class No(Exception):
@@ -41,8 +37,6 @@ def add(db, name, email=None, near=None):
     w = world.enrol(name, email, near)
     db.execute("UPDATE warlord SET confirmed=true WHERE id=%s", (w["id"],))     # the umpire vouches for him
     w["confirmed"] = True
-    if email:
-        mail.commission(db, world, w)
     mail.send_satchels(db, world, w)
     return w
 
@@ -77,14 +71,15 @@ def remove(db, w):
     mail.send_satchels(db, world, world.warlord(w["id"]))
 
 
-# --- payloads ------------------------------------------------------------
+# --- payloads: the disks -------------------------------------------------
 
-def payload(db, w, since=None):
-    """[(serial, day, sealed text)]: the latest turn's, or everything from a day on."""
-    if since is None:
-        since = db.execute("SELECT max(day) d FROM payload WHERE warlord=%s", (w["id"],)).fetchone()["d"] or 0
-    return [(r["serial"], r["day"], cipher.wrap(w, r["plain"])) for r in db.execute(
-        "SELECT * FROM payload WHERE warlord=%s AND day>=%s ORDER BY serial", (w["id"], since)).fetchall()]
+def disk(db, w, everything=False):
+    """(first, last, starter): his latest disk again, or a whole new start with
+    the game, the codebook and every satchel so far."""
+    span = disks.due(db, w)
+    if not span:
+        raise No("nothing has been packed for him yet")
+    return (1, span[1], True) if everything else span
 
 
 def write(path, data):
@@ -97,29 +92,9 @@ def write(path, data):
 
 
 def write_turn(db, folder, day):
-    """One file per player for a turn just run: DIR/turn-00078/0001-MORGAN.txt"""
-    n = 0
-    for w in db.execute("SELECT * FROM warlord WHERE id IN (SELECT warlord FROM payload WHERE day=%s) ORDER BY id", (day,)).fetchall():
-        name = re.sub(r"[^A-Z0-9]+", "-", w["name"]).strip("-")
-        write(Path(folder) / f"turn-{day:05d}" / f"{w['id']:04d}-{name}.txt", "".join(t for *_, t in payload(db, w, day)).encode())
-        n += 1
-    return n
-
-
-def to_disk(texts, disk, fresh=False):
-    """Put satchels on a .d64 as INBOX. fresh: start from a clean game disk."""
-    sys.path.insert(0, str(ROOT / "tools"))
-    from d64 import D64
-    disk, game = Path(disk), ROOT / "build/logistica.d64"
-    if fresh and disk.exists():
-        raise No(f"{disk} exists; not writing over it")
-    if fresh and not game.exists():
-        raise No("there is no game disk yet: run make")
-    if not fresh and not disk.exists():
-        raise No(f"there is no disk {disk}")
-    data = "".join(texts).replace("\n", "\r").encode()
-    if len(data) > DISK_ROOM:
-        raise No("that is more than one disk holds. Use --since to take it in parts, oldest first")
-    d = D64((game if fresh else disk).read_bytes())
-    d.write("INBOX", data)
-    write(disk, bytes(d.d))
+    """One disk per player for a turn just run: DIR/turn-00078/report-morgan.d64"""
+    from .manual import tag
+    rows = db.execute("SELECT * FROM warlord WHERE id IN (SELECT warlord FROM payload WHERE day=%s) ORDER BY id", (day,)).fetchall()
+    for w in rows:
+        write(Path(folder) / f"turn-{day:05d}" / f"report-{tag(db, w)}.d64", disks.make(db, w, *disks.due(db, w)))
+    return len(rows)
