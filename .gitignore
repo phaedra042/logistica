@@ -1,0 +1,12 @@
+__pycache__/
+.pytest_cache/
+# built by make; the game disk itself is kept, so nobody needs cc65 to play
+build/*
+!build/logistica.d64
+client/*.o
+# the whole world on one page: umpires only
+docs/umpire-map.png
+# what a running server or a player leaves about
+*.sent
+payloads/
+.env
