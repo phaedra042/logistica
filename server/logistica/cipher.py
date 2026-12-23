@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The codebook: Speck64/128 in SIV mode, wrapped in typeable letter groups.
 
 Speck because its round is byte rotates, adds and xors, which is about all a

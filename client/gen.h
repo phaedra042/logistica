@@ -1,4 +1,6 @@
-/* made by tools/genheader.py - do not edit */
+/* Copyright (C) 2026 phaedra042
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ * made by tools/genheader.py - do not edit */
 #define NPHRASE 127
 #define MAX_STEPS 12
 static const char phrases[]=

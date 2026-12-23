@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The world moves one day at a time, and nobody knows anything until
 somebody walks home and says so."""
 import json

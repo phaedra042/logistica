@@ -149,3 +149,15 @@ continents and are invented.
 Towns, lakes and wetlands: Natural Earth (public domain). Relief: ETOPO, NOAA
 (public domain). Climate: Koeppen-Geiger map by Rubel, Brugger, Haslinger and
 Auer, doi:10.1127/metz/2016/0816, through kgcpy (BSD).
+
+## Licence
+
+Copyright (C) 2026 phaedra042
+
+Logistica Ultima is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free Software
+Foundation, either version 3 of the License, or (at your option) any later version.
+It comes with no warranty, to the extent the law allows. See `LICENSE`.
+
+The game disk is built from `client/`. The source data listed under "World data"
+keeps its own terms.

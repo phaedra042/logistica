@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Just enough of a 1541 to read and write .d64 disk images. Disks arrive by
 email from strangers, so nothing here may loop for ever on a crooked one."""
 SPT = [21] * 17 + [19] * 7 + [18] * 6 + [17] * 5

@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Draw the world from public map data. Only needed to REBUILD the map:
 the results are committed in data/.
 

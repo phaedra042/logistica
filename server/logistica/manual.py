@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Turns by hand. A folder of disks:
 
     order-morgan.d64    the player's own disk, orders sealed

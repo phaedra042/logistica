@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The umpire's hand on the player list, and on what each of them is sent."""
 import os
 import re

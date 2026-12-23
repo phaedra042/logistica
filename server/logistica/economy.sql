@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 phaedra042
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- One day of life in every town on Earth, in one statement.
 WITH c AS (
   SELECT p.id, p.pop, p.food, p.scrap, p.guard, p.ruin, p.works, p.walls,

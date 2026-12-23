@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Look inside a .d64 disk image, or change one.
 
   d64.py list DISK | get DISK NAME [FILE] | put DISK NAME FILE [prg|seq]

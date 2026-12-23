@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Plays the game through the post, exactly as a warlord would.
 
 Needs an EMPTY scratch database:  LOGISTICA_TEST_DB="dbname=lu_test" pytest tests

@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """What goes between the server and a player: a .d64 disk, both ways.
 
   the first disk   the game, CODEBOOK and INBOX. LOAD"*",8 and RUN.

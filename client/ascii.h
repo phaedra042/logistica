@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 phaedra042
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* keep string literals in plain ASCII, the letters the server sends */
 #pragma charmap (0x01, 0x01)
 #pragma charmap (0x02, 0x02)

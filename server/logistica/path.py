@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Finding the way: A* over the whole Earth."""
 import heapq
 import numpy as np

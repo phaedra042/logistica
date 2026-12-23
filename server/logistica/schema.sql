@@ -1,3 +1,5 @@
+-- Copyright (C) 2026 phaedra042
+-- SPDX-License-Identifier: GPL-3.0-or-later
 -- LOGISTICA ULTIMA: the state of the world. All of it.
 CREATE TABLE meta (k text PRIMARY KEY, v text NOT NULL);
 

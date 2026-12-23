@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Every number you might want to tune lives here."""
 
 SEA, STEPPE, FARM, FOREST, JUNGLE, HILL, MOUNT, DESERT, TUNDRA, ICE, MARSH, GLASS = range(12)

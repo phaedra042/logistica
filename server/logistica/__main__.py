@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """python -m logistica COMMAND
 
   newworld [--seed N] [--playtest [TOWN]]

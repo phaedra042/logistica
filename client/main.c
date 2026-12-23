@@ -1,3 +1,5 @@
+/* Copyright (C) 2026 phaedra042
+ * SPDX-License-Identifier: GPL-3.0-or-later */
 /* LOGISTICA ULTIMA - the warlord's table, for the Commodore 64.
  *
  * Writes orders, reads reports, knows nothing. There is no map in here and

@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Post in, post out. The only way in or out of the world.
 
 LOGISTICA_IN   imaps://user:pass@host/INBOX   or  maildir:/path/to/Maildir

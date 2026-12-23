@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 # make            build the disk, build/logistica.d64  (needs cc65 and python3)
 # make test       needs LOGISTICA_TEST_DB, an empty scratch database
 CL65 ?= cl65

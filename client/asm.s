@@ -1,3 +1,5 @@
+; Copyright (C) 2026 phaedra042
+; SPDX-License-Identifier: GPL-3.0-or-later
 ; LOGISTICA ULTIMA - the parts C is too slow for
         .export _speck, _sx, _sy
 

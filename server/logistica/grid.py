@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The world grid.
 
 One cell is one day's walk (about 30 km) and it is that size everywhere on

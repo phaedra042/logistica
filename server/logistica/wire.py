@@ -1,3 +1,5 @@
+# Copyright (C) 2026 phaedra042
+# SPDX-License-Identifier: GPL-3.0-or-later
 """The binary inside the envelope. See docs/PROTOCOL.md."""
 import struct
 from pathlib import Path
